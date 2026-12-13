@@ -59,7 +59,7 @@ echo   - checking local copy...
 if exist "%APP%\server.py" (
   echo   - updating from Git...
   git -C "%DEST%" pull --ff-only
-  if errorlevel 1 ( echo. & echo WARNING: update failed - starting current copy. ) else ( echo   - already up to date. )
+  if errorlevel 1 ( echo. & echo WARNING: update failed - starting current copy. ) else ( echo   - update check done. )
 ) else (
   echo   - first run: downloading from GitHub, about 1 MB...
   if exist "%DEST%" rmdir /s /q "%DEST%"
@@ -89,8 +89,8 @@ exit /b 1
 
 :install_python
 where winget >nul 2>nul && (
-  winget install -e --id Python.Python.3.12 --accept-source-agreements --accept-package-agreements --silent
-  exit /b 0
+  winget install -e --id Python.Python.3.12 --accept-source-agreements --accept-package-agreements --silent && exit /b 0
+  echo   - winget failed, falling back to direct download...
 )
 echo   - downloading installer from python.org, about 25 MB...
 powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri 'https://www.python.org/ftp/python/3.12.8/python-3.12.8-amd64.exe' -OutFile \"$env:TEMP\python-install.exe\""
@@ -100,8 +100,8 @@ exit /b 0
 
 :install_git
 where winget >nul 2>nul && (
-  winget install -e --id Git.Git --accept-source-agreements --accept-package-agreements --silent
-  exit /b 0
+  winget install -e --id Git.Git --accept-source-agreements --accept-package-agreements --silent && exit /b 0
+  echo   - winget failed, falling back to direct download...
 )
 echo   - downloading installer from GitHub, about 50 MB...
 powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri 'https://github.com/git-for-windows/git/releases/download/v2.47.1.windows.2/Git-2.47.1.2-64-bit.exe' -OutFile \"$env:TEMP\git-install.exe\""

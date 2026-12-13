@@ -1,0 +1,21 @@
+@startuml
+left to right direction
+actor «Покупатель»
+
+rectangle «Интернет-магазин» {
+  usecase «Оформить заказ» as UC1
+  usecase «Оплатить картой» as UC2
+  usecase «Применить промокод» as UC3
+}
+
+«Покупатель» --> UC1
+«Покупатель» --> UC2
+
+UC1 --> UC2 : <<include>>
+UC3 --> UC1 : <<extend>>
+
+' Ниже две строки, которые модуль пока не поддерживает —
+' они должны попасть в панель «Заметки», а не в пустоту:
+skinparam monochrome true
+UC1 ..> UC3 : метка-проба
+@enduml

@@ -1,0 +1,18 @@
+@startuml
+top to bottom direction
+actor «Клиент»
+actor «Менеджер отеля»
+
+rectangle «Сервис бронирования» {
+  usecase «Оформить бронь» as UC1
+  usecase «Проверить доступность» as UC2
+  usecase «Согласовать поздний заезд» as UC3
+}
+
+«Клиент» --> UC1
+«Менеджер отеля» --> UC2
+«Клиент» --> UC3
+
+UC1 --> UC2 : <<include>>
+UC3 --> UC1 : <<extend>>
+@enduml

@@ -1,0 +1,27 @@
+@startuml
+left to right direction
+actor «Клиент»
+actor «Приложение Карты»
+actor «Госуслуги»
+actor «Банк X»
+
+rectangle «Приложение «Отдыхай с комфортом»» {
+  usecase «Открыть каталог отелей» as UC1
+  usecase «Выбрать отель» as UC2
+  usecase «Отобразить локацию» as UC3
+  usecase «Ввести данные бронирования» as UC4
+  usecase «Подтвердить учетную запись» as UC5
+  usecase «Оплатить отель» as UC6
+}
+
+«Клиент» --> UC1
+«Клиент» --> UC2
+«Клиент» --> UC4
+«Клиент» --> UC6
+«Приложение Карты» --> UC3
+«Госуслуги» --> UC5
+«Банк X» --> UC6
+
+UC2 --> UC3 : <<include>>
+UC6 --> UC5 : <<include>>
+@enduml

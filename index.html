@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>UML-viewer — локальный просмотр диаграмм</title>
+<link rel="stylesheet" href="core/style.css?v=2">
+</head>
+<body>
+<header>
+  <b>UML-viewer</b> — локальный просмотр диаграмм UML (офлайн, без установки)
+  <span class="hint">откройте файл .puml / .txt или перетащите его в окно</span>
+</header>
+<nav id="tabs">
+  <button data-tab="uml" class="active">Диаграммы UML</button>
+  <button data-tab="prompt">Генерация промпта</button>
+  <button data-tab="params">Параметры</button>
+</nav>
+<main>
+  <section id="tab-uml" class="tab active">
+  <section id="editor-pane">
+    <div class="bar">
+      <label>Файл: <input type="file" id="file" accept=".puml,.txt,.plantuml,.iuml"></label>
+      <label>Вид: <select id="kind"></select></label>
+      <button id="save-code" title="Сохранить код диаграммы">Сохранить код</button>
+      <button id="exp-svg" title="Экспорт диаграммы в SVG">SVG</button>
+      <button id="exp-png" title="Экспорт диаграммы в PNG">PNG</button>
+    </div>
+    <textarea id="src" spellcheck="false"></textarea>
+    <div id="notes"></div>
+  </section>
+  <section id="diagram-pane">
+    <div id="canvas"></div>
+  </section>
+  </section>
+  <section id="tab-prompt" class="tab">
+    <div class="col">
+      <div class="bar">
+        <label>Шаблон: <select id="tpl"></select></label>
+      </div>
+      <div id="tpl-vars"></div>
+      <label for="pre">Блок «до» — данные перед описанием</label>
+      <textarea id="pre" placeholder="текст, который идёт до описания пользователя"></textarea>
+      <label for="user">Описание пользователя</label>
+      <textarea id="user" placeholder="исходное описание от пользователя"></textarea>
+      <label for="post">Блок «после» — данные после описания</label>
+      <textarea id="post" placeholder="текст, который идёт после описания"></textarea>
+      <div class="bar"><button id="build">Собрать промпт</button></div>
+    </div>
+    <div class="col">
+      <label for="result">Результат</label>
+      <textarea id="result" readonly></textarea>
+      <div class="bar">
+        <button id="copy">Копировать</button>
+      </div>
+      <div id="prompt-notes"></div>
+    </div>
+  </section>
+  <section id="tab-params" class="tab">
+    <div class="bar">
+      <button id="params-add">+ Добавить переменную</button>
+      <button id="params-save">Сохранить в файл</button>
+      <button id="params-load">Загрузить из файла</button>
+      <span id="params-status"></span>
+    </div>
+    <div id="params-list"></div>
+  </section>
+</main>
+<div id="tip"></div>
+<script src="core/shell.js?v=2"></script>
+<script src="core/registry.js?v=2"></script>
+<script src="core/prompt.js"></script>
+<script>window.UML.boot();</script>
+</body>
+</html>

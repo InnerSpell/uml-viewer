@@ -1,0 +1,21 @@
+@startuml
+left to right direction
+actor «Пользователь»
+
+rectangle «Система бронирования» {
+  usecase «Забронировать тур» as UC1
+  usecase «Пройти регистрацию» as UC2
+  usecase «Подтвердить личность» as UC3
+  usecase «Выбрать тур» as UC4
+  usecase «Сделать оплату брони» as UC5
+}
+
+' Пользователь — клиент, бронирующий путешествие
+Пользователь --> UC1
+UC1 --> UC2 : <<include>>
+UC2 --> UC3 : <<include>>
+UC1 --> UC4 : <<include>>
+UC1 --> UC5 : <<include>>
+' Подтверждение личности выполняется через внешний сервис
+UC3 --> Госуслуги
+@enduml

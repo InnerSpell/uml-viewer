@@ -424,13 +424,17 @@ function draw(model) {
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
   svg += `<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9db3e8"/></marker>`;
   svg += `<marker id="arrB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9db3e8"/></marker></defs>`;
+  svg += `<style>g.uc:hover ellipse{stroke:#aab8dd;stroke-width:2}` +
+         `g.act:hover line,g.act:hover circle{stroke:#f2f5fc}` +
+         `g.edge:hover path.vis{stroke:#cdd8ff;stroke-width:2.4}` +
+         `g.edge:hover rect.lb{stroke:#8a93a5}` +
+         `g.edge:hover text{fill:#ffd97a}</style>`;
   svg += `<rect x="0" y="0" width="${W}" height="${H}" fill="#1b1e24"/>`;
   svg += `<rect x="${sys.x}" y="${sys.y}" width="${sys.w}" height="${sys.h}" fill="none" stroke="#8a93a5" stroke-width="1.4"/>`;
   if (model.systemTitle) {
     svg += `<text x="${sys.x + 10}" y="${sys.y + 22}" fill="#cdd6e4" font-size="13" font-weight="bold">${esc(model.systemTitle)}</text>`;
   }
 
-  const labels = [];
   for (const e of edges) {
     let d, mid;
     if (e.pts) {
@@ -449,23 +453,25 @@ function draw(model) {
     const short = len < 120;
     const mk = short ? "arrB" : "arr";
     const wgt = short ? 1.8 : 1.5;
-    svg += `<path d="${d}" fill="none" stroke="#9db3e8" stroke-width="${wgt}"${stroke}${tip} marker-end="url(#${mk})"/>`;
-    if (e.label && mid) labels.push([mid[0], mid[1], e.label]);
+    // группа: невидимая «горячая» копия для наведения + видимая линия + метка
+    svg += `<g class="edge"${tip}>`;
+    svg += `<path class="hot" d="${d}" fill="none" stroke="transparent" stroke-width="12"/>`;
+    svg += `<path class="vis" d="${d}" fill="none" stroke="#9db3e8" stroke-width="${wgt}"${stroke} marker-end="url(#${mk})"/>`;
+    if (e.label && mid) {
+      const t = e.label.replace(/<<(.+?)>>/g, "«$1»");
+      const w = tw(t, 12) + 10;
+      svg += `<rect class="lb" x="${mid[0] - w / 2}" y="${mid[1] - 9}" width="${w}" height="17" fill="#1b1e24" stroke="#3a3f47" stroke-width="0.6"/>`;
+      svg += `<text x="${mid[0]}" y="${mid[1] + 4}" fill="#e0b45c" font-size="12" text-anchor="middle">${esc(t)}</text>`;
+    }
+    svg += `</g>`;
   }
 
   for (const n of ucNodes) {
     const tip = n.note ? ` data-tip="${escA(n.note)}"` : "";
-    svg += `<g${tip}><ellipse cx="${n.cx}" cy="${n.cy}" rx="${n.w / 2}" ry="${n.h / 2}" fill="#22262e" stroke="#7d879c" stroke-width="1.3"/>`;
+    svg += `<g class="uc"${tip}><ellipse cx="${n.cx}" cy="${n.cy}" rx="${n.w / 2}" ry="${n.h / 2}" fill="#22262e" stroke="#7d879c" stroke-width="1.3"/>`;
     svg += `<text x="${n.cx}" y="${n.cy + 4}" fill="#dfe6f2" font-size="13" text-anchor="middle">${esc(n.name)}</text></g>`;
   }
   for (const n of actorNodes) svg += actorSvg(n);
-
-  for (const [x, yy, text] of labels) {
-    const t = text.replace(/<<(.+?)>>/g, "«$1»");
-    const w = tw(t, 12) + 10;
-    svg += `<rect x="${x - w / 2}" y="${yy - 9}" width="${w}" height="17" fill="#1b1e24" stroke="#3a3f47" stroke-width="0.6"/>`;
-    svg += `<text x="${x}" y="${yy + 4}" fill="#e0b45c" font-size="12" text-anchor="middle">${esc(t)}</text>`;
-  }
 
   svg += "</svg>";
   return svg;
@@ -542,7 +548,7 @@ function curve(p0, p3, kBase = 0.45) {
 function actorSvg(n) {
   const x = n.x, y = n.y;
   const tip = n.note ? ` data-tip="${escA(n.note)}"` : "";
-  let s = `<g${tip} stroke="#d5dbe8" stroke-width="1.6" fill="none">`;
+  let s = `<g class="act"${tip} stroke="#d5dbe8" stroke-width="1.6" fill="none">`;
   s += `<circle cx="${x}" cy="${y - 20}" r="7"/>`;
   s += `<line x1="${x}" y1="${y - 13}" x2="${x}" y2="${y + 8}"/>`;
   s += `<line x1="${x - 13}" y1="${y - 6}" x2="${x + 13}" y2="${y - 6}"/>`;

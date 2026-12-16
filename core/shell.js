@@ -82,9 +82,27 @@ const UML = {
       const f = ev.target.files[0];
       if (f) this.readFile(f);
     });
-    document.getElementById("save-code").addEventListener("click", () => this.saveCode());
-    document.getElementById("exp-svg").addEventListener("click", () => this.exportSvg());
-    document.getElementById("exp-png").addEventListener("click", () => this.exportPng());
+    // меню-шестеренка: файл и экспорт
+    this.$menu = document.getElementById("menu");
+    document.getElementById("menu-btn").addEventListener("click", ev => {
+      ev.stopPropagation();
+      this.$menu.classList.toggle("open");
+    });
+    document.addEventListener("click", ev => {
+      if (!ev.target.closest("#menu") && !ev.target.closest("#menu-btn"))
+        this.$menu.classList.remove("open");
+    });
+    document.addEventListener("keydown", ev => {
+      if (ev.key === "Escape") this.$menu.classList.remove("open");
+    });
+    const menuRun = (id, fn) => document.getElementById(id).addEventListener("click", () => {
+      this.$menu.classList.remove("open");
+      fn();
+    });
+    menuRun("m-open", () => document.getElementById("file").click());
+    menuRun("m-save", () => this.saveCode());
+    menuRun("m-svg", () => this.exportSvg());
+    menuRun("m-png", () => this.exportPng());
     this.$src.addEventListener("input", () => this.schedule());
     this.$kind.addEventListener("change", () => this.schedule());
 

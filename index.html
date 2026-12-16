@@ -19,11 +19,18 @@
   <section id="tab-uml" class="tab active">
   <section id="editor-pane">
     <div class="bar">
-      <label>Файл: <input type="file" id="file" accept=".puml,.txt,.plantuml,.iuml"></label>
+      <button id="menu-btn" class="gear" title="Файл и экспорт">
+        <!-- иконка: Lucide «settings» (ISC-лицензия) -->
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
       <label>Вид: <select id="kind"></select></label>
-      <button id="save-code" title="Сохранить код диаграммы">Сохранить код</button>
-      <button id="exp-svg" title="Экспорт диаграммы в SVG">SVG</button>
-      <button id="exp-png" title="Экспорт диаграммы в PNG">PNG</button>
+      <div id="menu" class="menu">
+        <button id="m-open">Открыть файл…</button>
+        <button id="m-save">Сохранить код (.puml)</button>
+        <button id="m-svg">Экспорт SVG</button>
+        <button id="m-png">Экспорт PNG</button>
+      </div>
+      <input type="file" id="file" accept=".puml,.txt,.plantuml,.iuml" hidden>
     </div>
     <textarea id="src" spellcheck="false"></textarea>
     <div id="notes"></div>

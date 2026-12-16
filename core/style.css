@@ -22,7 +22,7 @@ main > section.tab.active { display:flex; flex:1; min-height:0; }
 #user { min-height:150px; }
 #result { min-height:240px; }
 #prompt-notes { font-size:12px; color:#e0b45c; white-space:pre-wrap; min-height:18px; }
-#editor-pane { width:38%; min-width:320px; display:flex; flex-direction:column;
+#editor-pane { width:28.5%; min-width:240px; display:flex; flex-direction:column;
   border-right:1px solid #2c3038; }
 .bar { display:flex; gap:14px; align-items:center; padding:8px 10px;
   background:#1a1d22; border-bottom:1px solid #2c3038; flex-wrap:wrap; }
@@ -53,6 +53,17 @@ body.drag::after { content:"Отпустите файл"; position:fixed; inset:
 .prow .pval { resize:vertical; }
 .pdel { margin-top:2px; }
 #params-status { font-size:12px; opacity:.6; }
+.bar { position:relative; }
+button.gear { display:inline-flex; align-items:center; padding:4px 6px; color:#cdd6e4; }
+button.gear:hover { color:#fff; border-color:#4a5160; }
+.menu { display:none; position:absolute; top:calc(100% + 4px); left:8px; z-index:60;
+  flex-direction:column; min-width:200px; padding:4px;
+  background:#1d2026; border:1px solid #2c3038; border-radius:6px;
+  box-shadow:0 8px 20px rgba(0,0,0,.55); }
+.menu.open { display:flex; }
+.menu button { background:none; border:0; border-radius:4px; text-align:left;
+  padding:7px 12px; font-size:13px; color:#dfe6f2; cursor:pointer; white-space:nowrap; }
+.menu button:hover { background:#2a2f38; color:#fff; }
 #tip { position:fixed; display:none; max-width:340px; z-index:100;
   background:#22262e; color:#dfe6f2; border:1px solid #3a3f47;
   border-radius:6px; padding:8px 11px; font-size:12.5px; line-height:1.45;

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>UML-viewer — локальный просмотр диаграмм</title>
-<link rel="stylesheet" href="core/style.css?v=2">
+<link rel="stylesheet" href="core/style.css?v=3">
 </head>
 <body>
 <header>
@@ -34,6 +34,18 @@
     </div>
     <textarea id="src" spellcheck="false"></textarea>
     <div id="notes"></div>
+    <section id="prompt-panel">
+      <label class="cp-caption">Промпт</label>
+      <div class="cp-row">
+        <textarea id="prompt-in" rows="2"
+          placeholder="Опишите, что изменить или построить на диаграмме…"></textarea>
+        <button id="prompt-run" class="cp-send"
+          title="Выполнить промпт (пока не подключено)">
+          <!-- иконка: Lucide «send» (ISC-лицензия) -->
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+        </button>
+      </div>
+    </section>
   </section>
   <section id="diagram-pane">
     <div id="canvas"></div>

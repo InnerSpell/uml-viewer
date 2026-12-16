@@ -68,6 +68,44 @@ button.gear:hover { color:#fff; border-color:#4a5160; }
   background:#22262e; color:#dfe6f2; border:1px solid #3a3f47;
   border-radius:6px; padding:8px 11px; font-size:12.5px; line-height:1.45;
   white-space:pre-wrap; pointer-events:none; box-shadow:0 6px 16px rgba(0,0,0,.5); }
+
+/* Панель промпта внизу редактора — стиль Engine-Win-UI (композер,
+   тема dusk). Токены — здесь, локально: общий скин приложения не трогаем. */
+#prompt-panel {
+  --canvas:#15181d;   --panel:#1b1f26;
+  --tile:#222730;     --tile-taller:#2b313b;
+  --edge:#323943;     --edge-brighter:#46505d;
+  --ink:#e6eaf0;      --ink-softer:#9aa4b2;  --muted:#6b7585;
+  --scenario:#9db4ff;
+  border-top:1px solid var(--edge); background:var(--panel);
+  display:flex; flex-direction:column; padding:8px 12px 10px;
+}
+#prompt-panel .cp-caption {
+  font-size:11px; color:var(--muted); letter-spacing:.04em;
+  text-transform:uppercase; margin-bottom:6px;
+}
+#prompt-panel .cp-row { display:flex; align-items:flex-end; gap:8px; }
+#prompt-in {
+  flex:1; height:44px; max-height:180px; resize:none; overflow-y:auto;
+  padding:8px 12px; line-height:1.5;
+  background:var(--canvas); border:1px solid var(--edge-brighter);
+  border-radius:3px; color:var(--ink);
+  font-family:"Segoe UI", system-ui, sans-serif; font-size:13px;
+}
+#prompt-in::placeholder { color:var(--muted); }
+#prompt-in:focus { outline:none; border-color:var(--scenario); }
+#prompt-run {
+  width:40px; height:40px; flex:none; padding:0;
+  display:grid; place-items:center;
+  background:var(--scenario); border:1px solid var(--scenario);
+  border-radius:3px; color:#fff; cursor:pointer;
+}
+#prompt-run:hover { filter:brightness(1.1); }
+#prompt-panel ::-webkit-scrollbar { width:8px; height:8px; }
+#prompt-panel ::-webkit-scrollbar-track { background:transparent; }
+#prompt-panel ::-webkit-scrollbar-thumb {
+  background:var(--edge-brighter); border-radius:999px; }
+#prompt-panel ::-webkit-scrollbar-button { display:none; }
 #tpl-vars { padding:6px 0; display:flex; flex-direction:column; gap:6px; }
 .tvar { display:grid; grid-template-columns:14px auto 14px 1fr; gap:8px; align-items:center; }
 .tvar .brace { color:#8a93a5; }

@@ -20,6 +20,7 @@ const PromptTool = {
     document.getElementById("build").addEventListener("click", () => this.build());
     document.getElementById("copy").addEventListener("click", () => this.copyResult());
     document.getElementById("gen-ai").addEventListener("click", () => this.generate());
+    this.bindPromptPanel();
     document.getElementById("params-add").addEventListener("click", () => this.addRow("", ""));
     document.getElementById("params-save").addEventListener("click", () => this.save());
     document.getElementById("params-load").addEventListener("click", () => this.load(true));
@@ -118,6 +119,22 @@ const PromptTool = {
     navigator.clipboard.writeText(r.value).then(
       () => this.pnote("скопировано в буфер"),
       () => this.pnote("не удалось скопировать"));
+  },
+
+  // Панель промпта внизу редактора (стиль Engine-Win-UI). Пока только
+  // ввод: рост поля 2→8 строк, кнопка отвечает, что выполнение не подключено.
+  bindPromptPanel() {
+    const ta = document.getElementById("prompt-in");
+    const grow = () => {
+      ta.style.height = "44px";
+      const h = Math.min(ta.scrollHeight, 180);
+      ta.style.height = h + "px";
+    };
+    ta.addEventListener("input", grow);
+    document.getElementById("prompt-run").addEventListener("click", () => {
+      const uml = window.UML;
+      if (uml) uml.note("выполнение промпта пока не подключено");
+    });
   },
 
   // Собранный промпт -> сервер /api/generate -> код в редактор диаграммы.

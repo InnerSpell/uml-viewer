@@ -3,9 +3,10 @@
 // диаграммы: положите файл в modules/ и добавьте его сюда. Код
 // оболочки (core/shell.js, index.html) править не нужно.
 const UML_MODULES = [
+  'core/geom.js',
   'modules/usecase.js',
   // 'modules/sequence.js',
-  // 'modules/class.js',
+  'modules/class.js',
   // 'modules/state.js',
   // 'modules/activity.js',
 ];

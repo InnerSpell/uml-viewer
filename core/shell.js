@@ -38,7 +38,7 @@ UC6 --> UC5 : <<include>>
 @enduml`;
 
 const UML = {
-  VERSION: "2",   // версия ресурсов — анти-кэш после правок
+  VERSION: "3",   // версия ресурсов — анти-кэш после правок
   modules: [],
 
   register(mod) {

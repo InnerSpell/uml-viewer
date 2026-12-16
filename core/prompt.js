@@ -19,6 +19,7 @@ const PromptTool = {
       b.addEventListener("click", () => this.showTab(b.dataset.tab)));
     document.getElementById("build").addEventListener("click", () => this.build());
     document.getElementById("copy").addEventListener("click", () => this.copyResult());
+    document.getElementById("gen-ai").addEventListener("click", () => this.generate());
     document.getElementById("params-add").addEventListener("click", () => this.addRow("", ""));
     document.getElementById("params-save").addEventListener("click", () => this.save());
     document.getElementById("params-load").addEventListener("click", () => this.load(true));
@@ -117,6 +118,37 @@ const PromptTool = {
     navigator.clipboard.writeText(r.value).then(
       () => this.pnote("скопировано в буфер"),
       () => this.pnote("не удалось скопировать"));
+  },
+
+  // Собранный промпт -> сервер /api/generate -> код в редактор диаграммы.
+  // Ответ ИИ обрезаем до блока @startuml...@enduml, если он есть.
+  async generate() {
+    const prompt = document.getElementById("result").value;
+    if (!prompt.trim()) { this.pnote("сначала соберите промпт"); return; }
+    this.pnote("запрос к ИИ…");
+    let data, ok;
+    try {
+      const r = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt }),
+      });
+      ok = r.ok;
+      data = await r.json();
+    } catch (e) {
+      this.pnote("сервер не доступен: " + e.message);
+      return;
+    }
+    if (!ok) { this.pnote("ошибка: " + (data.error || "http")); return; }
+    const text = (data.text || "").trim();
+    if (!text) { this.pnote("ИИ вернул пустой ответ"); return; }
+    const block = text.match(/@startuml[\s\S]*?@enduml/);
+    window.UML.$src.value = block ? block[0] : text;
+    window.UML.schedule();
+    this.showTab("uml");
+    this.pnote("код вставлен в редактор" +
+      (data.secs != null ? " (" + data.secs + " с)" : "") +
+      (data.model ? " — " + data.model : ""));
   },
 
   pnote(msg) {

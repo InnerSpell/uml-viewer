@@ -163,7 +163,8 @@ function draw(model) {
     if (aUc && bUc) {
       e.long = Math.abs(rowOf.get(l.a) - rowOf.get(l.b)) >= LONG_JUMP;
       if (!e.long) {
-        const down = B.cy >= A.cy;
+        // направление — по СТРОКАМ: на классификации cy узлов ещё нет
+        const down = rowOf.get(l.b) >= rowOf.get(l.a);
         e.aSide = down ? "bottom" : "top";
         e.bSide = down ? "top" : "bottom";
       }
@@ -175,7 +176,11 @@ function draw(model) {
       e.toActor = true;
       e.rightCol = LR && rightActors.includes(B);
       if (e.rightCol) e.tray = true;
-      else { e.aSide = LR ? "right" : (B.y > A.cy ? "bottom" : "top"); e.bSide = LR ? "figR" : "figB"; }
+      else {
+        // в TB актёры всегда сверху: выход из верха UC (y до раскладки недоступен)
+        e.aSide = LR ? "right" : "top";
+        e.bSide = LR ? "figR" : "figB";
+      }
     } else {
       e.aSide = "any"; e.bSide = "any";
     }
@@ -423,7 +428,7 @@ function draw(model) {
   // ── отрисовка ─────────────────────────────────────────────────────────
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
   svg += `<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9db3e8"/></marker>`;
-  svg += `<marker id="arrB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9db3e8"/></marker></defs>`;
+  svg += `<marker id="arrB" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9db3e8"/></marker></defs>`;
   svg += `<style>g.uc:hover ellipse{stroke:#aab8dd;stroke-width:2}` +
          `g.act:hover line,g.act:hover circle{stroke:#f2f5fc}` +
          `g.edge:hover path.vis{stroke:#cdd8ff;stroke-width:2.4}` +

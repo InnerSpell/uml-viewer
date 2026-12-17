@@ -106,6 +106,21 @@ button.gear:hover { color:#fff; border-color:#4a5160; }
 #prompt-panel ::-webkit-scrollbar-thumb {
   background:var(--edge-brighter); border-radius:999px; }
 #prompt-panel ::-webkit-scrollbar-button { display:none; }
+/* строка состояния: пульсирующая иконка ИИ + этап + таймер */
+#prompt-panel { position:relative; }
+#prompt-panel .cp-caption { display:flex; align-items:center; gap:8px; }
+#prompt-panel .ai-ico { display:inline-flex; width:14px; height:14px;
+  color:var(--scenario); }
+#prompt-panel .ai-ico svg { width:14px; height:14px; }
+#prompt-panel .ai-ico.pulse svg {
+  animation:aipulse 1s ease-in-out infinite; }
+@keyframes aipulse {
+  0%, 100% { transform:scale(1); opacity:.5; }
+  50%      { transform:scale(1.3); opacity:1; }
+}
+#prompt-time { margin-left:auto; font-variant-numeric:tabular-nums;
+  text-transform:none; letter-spacing:0; color:var(--ink-softer); }
+#kind-menu { left:12px; right:12px; bottom:calc(100% + 6px); top:auto; }
 #tpl-vars { padding:6px 0; display:flex; flex-direction:column; gap:6px; }
 .tvar { display:grid; grid-template-columns:14px auto 14px 1fr; gap:8px; align-items:center; }
 .tvar .brace { color:#8a93a5; }

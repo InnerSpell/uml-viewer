@@ -121,20 +121,157 @@ const PromptTool = {
       () => this.pnote("не удалось скопировать"));
   },
 
-  // Панель промпта внизу редактора (стиль Engine-Win-UI). Пока только
-  // ввод: рост поля 2→8 строк, кнопка отвечает, что выполнение не подключено.
+  // Панель промпта внизу редактора: описание -> (выбор вида, если
+  // «авто») -> сборка промпта по шаблону вида -> /api/generate ->
+  // код UML в редактор. Состояние по шагам + пульсирующая иконка ИИ
+  // + таймер в строке «ПРОМПТ».
   bindPromptPanel() {
     const ta = document.getElementById("prompt-in");
     const grow = () => {
       ta.style.height = "44px";
-      const h = Math.min(ta.scrollHeight, 180);
-      ta.style.height = h + "px";
+      ta.style.height = Math.min(ta.scrollHeight, 180) + "px";
     };
     ta.addEventListener("input", grow);
-    document.getElementById("prompt-run").addEventListener("click", () => {
-      const uml = window.UML;
-      if (uml) uml.note("выполнение промпта пока не подключено");
+
+    this.$cap = document.getElementById("prompt-caption");
+    this.$ico = document.getElementById("prompt-state-ico");
+    this.$time = document.getElementById("prompt-time");
+    this.$menu = document.getElementById("kind-menu");
+    this._tmr = null;
+
+    document.getElementById("prompt-run").addEventListener("click", () => this.runPrompt());
+    document.addEventListener("click", ev => {
+      if (!ev.target.closest("#kind-menu") && !ev.target.closest("#prompt-run"))
+        this.$menu.classList.remove("open");
     });
+  },
+
+  state(text, active) {
+    this.$cap.textContent = text;
+    this.$ico.hidden = !active;
+    this.$ico.classList.toggle("pulse", !!active);
+  },
+
+  timerStart() {
+    const t0 = performance.now();
+    this.$time.textContent = "0,0 с";
+    clearInterval(this._tmr);
+    this._tmr = setInterval(() => {
+      this.$time.textContent = ((performance.now() - t0) / 1000).toFixed(1).replace(".", ",") + " с";
+    }, 100);
+    return t0;
+  },
+
+  timerStop(t0) {
+    clearInterval(this._tmr);
+    this._tmr = null;
+    const secs = ((performance.now() - t0) / 1000).toFixed(1).replace(".", ",");
+    this.$time.textContent = secs + " с";
+    return secs;
+  },
+
+  openKindMenu(cb) {
+    const uml = window.UML;
+    this.$menu.innerHTML = "";
+    for (const m of uml.modules) {
+      const b = document.createElement("button");
+      b.textContent = m.title;
+      b.addEventListener("click", () => {
+        this.$menu.classList.remove("open");
+        cb(m.id);
+      });
+      this.$menu.appendChild(b);
+    }
+    this.$menu.classList.add("open");
+  },
+
+  // Сборка промпта по шаблону вида: «до» + текст пользователя + «после»,
+  // переменные — по цепочке формы «Генерация промпта» (параметры ->
+  // дефолты шаблона).
+  buildFor(viewId, userText) {
+    const t = this.templates[viewId];
+    if (!t) return null;
+    const pre = t["до"] || "", post = t["после"] || "";
+    const defs = {};
+    for (const b of [pre, post]) {
+      for (const m of b.matchAll(/\{([^{}]+?)\}/g)) {
+        const p = this.parseVar(m[1]);
+        if (p && !(p.name in defs)) defs[p.name] = p.def;
+      }
+    }
+    const resolved = {};
+    for (const [name, def] of Object.entries(defs)) {
+      if (this.vars[name] !== undefined && this.vars[name] !== "") resolved[name] = this.vars[name];
+      else if (def !== null) resolved[name] = def;
+    }
+    const out = [pre, userText, post]
+      .filter(b => b.trim() !== "")
+      .join("\n")
+      .replace(/\{([^{}]+?)\}/g, (tok, inner) => {
+        const p = this.parseVar(inner);
+        if (!p) return tok;
+        return p.name in resolved ? resolved[p.name] : tok;
+      });
+    return out;
+  },
+
+  async runPrompt(viewId) {
+    const uml = window.UML;
+    if (viewId === undefined) {
+      const kind = uml.$kind.value;
+      if (kind !== "auto") viewId = kind;
+      else { this.openKindMenu(v => this.runPrompt(v)); return; }
+    }
+    const ta = document.getElementById("prompt-in");
+    const userText = ta.value.trim();
+    if (!userText) {
+      uml.note("введите описание в поле промпта");
+      this.state("Промпт", false);
+      return;
+    }
+    const t0 = this.timerStart();
+    this.state("сборка промпта…", true);
+    const prompt = this.buildFor(viewId, userText);
+    if (!prompt) {
+      this.timerStop(t0);
+      this.state("нет шаблона для вида", false);
+      uml.note("нет шаблона промпта для вида: " + viewId);
+      return;
+    }
+    this.state("запрос к ИИ…", true);
+    let data, ok;
+    try {
+      const r = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt }),
+      });
+      ok = r.ok;
+      data = await r.json();
+    } catch (e) {
+      this.timerStop(t0);
+      this.state("ошибка: сервер недоступен", false);
+      uml.note("не удалось выполнить промпт: " + e.message);
+      return;
+    }
+    if (!ok) {
+      this.timerStop(t0);
+      this.state("ошибка запроса", false);
+      uml.note("ИИ: " + (data.error || "http " + data.status));
+      return;
+    }
+    const text = (data.text || "").trim();
+    const block = text.match(/@startuml[\s\S]*?@enduml/);
+    const secs = this.timerStop(t0);
+    if (!block) {
+      this.state("в ответе нет кода UML", false);
+      uml.note("ИИ вернул текст без блока @startuml…@enduml");
+      return;
+    }
+    this.state("вставка кода…", true);
+    uml.$src.value = block[0];
+    uml.schedule();
+    this.state("готово — " + secs + " с", false);
   },
 
   // Собранный промпт -> сервер /api/generate -> код в редактор диаграммы.

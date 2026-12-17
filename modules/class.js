@@ -198,23 +198,23 @@ function layout(model) {
   const rows = Array.from({ length: L }, () => []);
   for (const c of model.classes) rows[layerOf.get(c.id)].push(c);
 
-  // размеры классов
-  // Зазоры широкие: приоритет — читаемость, не компактность. Между
-  // слоями (~96) помещается метка в один ряд, в ряду (~70) — соседние
-  // метки без слипания.
-  const PADX = 10, H_NAME = 26, H_STER = 14, H_SEC = 17, M = 40;
+  // размеры классов — МОДЕЛЬ СЕКЦИЙ: высота набирается из блоков
+  // (заголовок, секции полей/методов), без разрозненных смещений.
+  // Зазоры широкие: приоритет — читаемость, не компактность.
+  const PADX = 10, M = 40;
   for (const c of model.classes) {
     const ster = c.kind !== "class" ? c.kind === "abstract" ? "«abstract»" : "«" + c.kind + "»" : "";
     c.ster = ster;
-    const nameW = G.tw(c.name, 13, true);
+    const nameW = G.tw(c.name, CLS.FS, true);
     const sterW = ster ? G.tw(ster, 10) + 6 : 0;
-    const bodyW = Math.max(0, ...c.fields.map(f => G.tw(f.vis + " " + f.text, 12)),
-                              ...c.methods.map(m2 => G.tw(m2.vis + " " + m2.text, 12)));
+    const bodyW = Math.max(0, ...c.fields.map(f => G.tw(f.vis + " " + f.text, CLS.FB)),
+                              ...c.methods.map(m2 => G.tw(m2.vis + " " + m2.text, CLS.FB)));
     c.w = Math.max(110, sterW, nameW, bodyW + 14) + PADX * 2;
-    c.h = H_NAME + (ster ? H_STER : 0)
-        + (c.fields.length ? c.fields.length * H_SEC + 6 : 0)
-        + (c.methods.length ? c.methods.length * H_SEC + 6 : 0)
-        + 10;
+    let h = CLS.PAD_V + (ster ? CLS.STER_H : 0) + CLS.LH_NAME + CLS.PAD_V;
+    const sec = n => 1 + CLS.GAP_LINE + n * CLS.LH_ROW + CLS.GAP_LINE; // линия+зазор+строки+зазор
+    if (c.fields.length) h += sec(c.fields.length);
+    if (c.methods.length) h += sec(c.methods.length);
+    c.h = h + CLS.PAD_B - CLS.GAP_LINE;
   }
 
   const rowH = rows.map(r => Math.max(...r.map(c => c.h)));
@@ -262,59 +262,67 @@ const LANE = 22;
 const CORNER = 9;
 const GAPY = 96;    // зазор между слоями: в коридор влезает метка
 const GAPX = 70;    // зазор в ряду: соседние метки не слипаются
+// Метрика класса — модель секций: один набор констант на отрисовку
+// и на расчёт высоты, никаких разрозненных смещений.
+const CLS = {
+  FS: 13,        // шрифт имени
+  FB: 12,        // шрифт полей/методов
+  LH_NAME: 18,   // высота строки имени
+  LH_ROW: 17,    // высота строки поля/метода
+  STER_H: 13,    // строка стереотипа
+  PAD_V: 7,      // вертикальный отступ внутри блоков
+  PAD_B: 8,      // нижний отступ класса
+  GAP_LINE: 5,   // зазор между разделителем и строками
+};
 
 function route(model, lay) {
   const byId = new Map(model.classes.map(c => [c.id, c]));
   const TB = model.direction === "TB";
   const coordLayer = c => TB ? c.y : c.x;
 
-  // Счётчики точек на гранях: каждая грань получает столько позиций,
-  // сколько стрелок через неё реально проходит. Выходы bottom(A)/right(A)
-  // — по числу ИСХОДЯЩИХ из A; входы top(B)/left(B) — по числу
-  // ВХОДЯЩИХ в B (у наследования стороны у потомка/родителя зеркальны).
-  const degT = new Map(), degB = new Map(), degL = new Map(), degR = new Map();
-  const bump = (m, id) => m.set(id, (m.get(id) || 0) + 1);
+  // Точки на гранях РАЗДАЮТСЯ ПО КООРДИНАТЕ: рёбра каждой грани
+  // отсортированы по положению «другого конца» вдоль грани — выходы
+  // расходятся веером в том же порядке, что и цели слева направо
+  // (верх-вниз для LR), без пересечений у грани.
+  const ord = new Map();   // "nodeId:side" -> { list: [e], idx: Map(e->i) }
+  const pushOrd = (id, side, e, coord) => {
+    const k = id + ":" + side;
+    if (!ord.has(k)) ord.set(k, { list: [], idx: new Map() });
+    ord.get(k).list.push({ e, coord });
+  };
   for (const e of model.edges) {
+    const A0 = byId.get(e.a), B0 = byId.get(e.b);
+    if (!A0 || !B0) continue;
+    const inherit = e.kind === "inherit" || e.kind === "realize";
+    const same = TB ? Math.abs(A0.y - B0.y) < 1 : Math.abs(A0.x - B0.x) < 1;
     if (TB) {
-      if (e.kind === "inherit" || e.kind === "realize") { bump(degT, e.b); bump(degB, e.a); }
-      else { bump(degB, e.a); bump(degT, e.b); }
+      if (inherit) { pushOrd(e.b, "top", e, A0.cx); pushOrd(e.a, "bottom", e, B0.cx); }
+      else if (same) {
+        if (A0.cx > B0.cx) { pushOrd(e.a, "left", e, B0.cy); pushOrd(e.b, "right", e, A0.cy); }
+        else { pushOrd(e.a, "right", e, B0.cy); pushOrd(e.b, "left", e, A0.cy); }
+      } else { pushOrd(e.a, "bottom", e, B0.cx); pushOrd(e.b, "top", e, A0.cx); }
     } else {
-      if (e.kind === "inherit" || e.kind === "realize") { bump(degL, e.b); bump(degR, e.a); }
-      else { bump(degR, e.a); bump(degL, e.b); }
+      if (inherit) { pushOrd(e.b, "left", e, A0.cy); pushOrd(e.a, "right", e, B0.cy); }
+      else if (same) {
+        if (A0.cy > B0.cy) { pushOrd(e.a, "top", e, B0.cx); pushOrd(e.b, "bottom", e, A0.cx); }
+        else { pushOrd(e.a, "bottom", e, B0.cx); pushOrd(e.b, "top", e, A0.cx); }
+      } else { pushOrd(e.a, "right", e, B0.cy); pushOrd(e.b, "left", e, A0.cy); }
     }
   }
-  const usedT = new Map(), usedB = new Map(), usedL = new Map(), usedR = new Map();
-
-  const sidePoint = (c, side, total, used) => {
-    const i = used.get(c.id) || 0;
-    used.set(c.id, i + 1);
+  for (const o of ord.values()) {
+    o.list.sort((p, q) => p.coord - q.coord);
+    o.list.forEach((p, i) => o.idx.set(p.e, i));
+    o.total = o.list.length;
+  }
+  const sidePoint = (c, side, e) => {
+    const o = ord.get(c.id + ":" + side);
+    const total = o ? o.total : 1;
+    const i = o ? o.idx.get(e) : 0;
     if (side === "top") return [c.x + c.w * (i + 0.5) / total, c.y];
     if (side === "bottom") return [c.x + c.w * (i + 0.5) / total, c.y + c.h];
     if (side === "left") return [c.x, c.y + c.h * (i + 0.5) / total];
     return [c.x + c.w, c.y + c.h * (i + 0.5) / total];
   };
-
-  // Рёбра внутри одного слоя (ряда/колонки) — отдельные счётчики:
-  // проводятся короткой горизонталью/вертикалью по зазору в ряду.
-  const srA = new Map(), srB = new Map();
-  for (const e of model.edges) {
-    if (e.kind === "inherit" || e.kind === "realize") continue;
-    const A0 = byId.get(e.a), B0 = byId.get(e.b);
-    if (!A0 || !B0) continue;
-    const same = TB ? Math.abs(A0.y - B0.y) < 1 : Math.abs(A0.x - B0.x) < 1;
-    if (same) { bump(srA, e.a); bump(srB, e.b); }
-  }
-  const usedSrA = new Map(), usedSrB = new Map();
-
-  const trayX = lay.W + 30;   // боковой лоток (TB — справа, LR — снизу)
-  const trayY = lay.H + 30;
-  const trayUsed = new Map();
-  const traySlot = k => {
-    const n = trayUsed.get(k) || 0;
-    trayUsed.set(k, n + 1);
-    return n;
-  };
-
   const routed = [];
   for (const e of model.edges) {
     const A = byId.get(e.a), B = byId.get(e.b);
@@ -331,19 +339,19 @@ function route(model, lay) {
     if (sameRow && !inherit && e.kind !== "compose" && e.kind !== "aggregate") {
       if (TB) {
         if (A.cx > B.cx) {
-          p0 = sidePoint(A, "left", srA.get(A.id) || 1, usedSrA);
-          p3 = sidePoint(B, "right", srB.get(B.id) || 1, usedSrB);
+          p0 = sidePoint(A, "left", e);
+          p3 = sidePoint(B, "right", e);
         } else {
-          p0 = sidePoint(A, "right", srA.get(A.id) || 1, usedSrA);
-          p3 = sidePoint(B, "left", srB.get(B.id) || 1, usedSrB);
+          p0 = sidePoint(A, "right", e);
+          p3 = sidePoint(B, "left", e);
         }
       } else {
         if (A.cy > B.cy) {
-          p0 = sidePoint(A, "top", srA.get(A.id) || 1, usedSrA);
-          p3 = sidePoint(B, "bottom", srB.get(B.id) || 1, usedSrB);
+          p0 = sidePoint(A, "top", e);
+          p3 = sidePoint(B, "bottom", e);
         } else {
-          p0 = sidePoint(A, "bottom", srA.get(A.id) || 1, usedSrA);
-          p3 = sidePoint(B, "top", srB.get(B.id) || 1, usedSrB);
+          p0 = sidePoint(A, "bottom", e);
+          p3 = sidePoint(B, "top", e);
         }
       }
       pts = [p0, p3];
@@ -353,12 +361,12 @@ function route(model, lay) {
     }
     if (inherit) {
       // от потомка (b, ниже) к родителю (a, выше); наконечник у родителя
-      if (TB) { p0 = sidePoint(B, "top", degT.get(B.id) || 1, usedT); p3 = sidePoint(A, "bottom", degB.get(A.id) || 1, usedB); }
-      else { p0 = sidePoint(B, "left", degL.get(B.id) || 1, usedL); p3 = sidePoint(A, "right", degR.get(A.id) || 1, usedR); }
+      if (TB) { p0 = sidePoint(B, "top", e); p3 = sidePoint(A, "bottom", e); }
+      else { p0 = sidePoint(B, "left", e); p3 = sidePoint(A, "right", e); }
     } else if (TB) {
-      p0 = sidePoint(A, "bottom", degB.get(A.id) || 1, usedB); p3 = sidePoint(B, "top", degT.get(B.id) || 1, usedT);
+      p0 = sidePoint(A, "bottom", e); p3 = sidePoint(B, "top", e);
     } else {
-      p0 = sidePoint(A, "right", degR.get(A.id) || 1, usedR); p3 = sidePoint(B, "left", degL.get(B.id) || 1, usedL);
+      p0 = sidePoint(A, "right", e); p3 = sidePoint(B, "left", e);
     }
 
     // Свободна ли вертикальная полоса [x±8] между y1..y2 от классов
@@ -548,38 +556,32 @@ function draw(model) {
     svg += `</g>`;
   }
 
-  // классы
+  // классы — та же модель секций, что и в расчёте высоты:
+  // аккумулятор Y: заголовок -> линия -> (зазор, строки, зазор)* -> низ.
   for (const c of model.classes) {
+    const line = yy => `<line x1="${c.x.toFixed(1)}" y1="${yy.toFixed(1)}" x2="${(c.x + c.w).toFixed(1)}" y2="${yy.toFixed(1)}" stroke="#323943" stroke-width="1"/>`;
     const tip = c.note ? ` data-tip="${G.escA(c.note)}"` : "";
     svg += `<g class="cls"${tip}>`;
     svg += `<rect x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" width="${c.w.toFixed(1)}" height="${c.h.toFixed(1)}" rx="3" fill="#1b1f26" stroke="#46505d" stroke-width="1.2"/>`;
-    let y = c.y + 18;
     const italic = c.kind === "interface" || c.kind === "abstract" ? ' font-style="italic"' : "";
+    let Y = c.y + CLS.PAD_V;
     if (c.ster) {
-      svg += `<text x="${c.cx.toFixed(1)}" y="${(y - 4).toFixed(1)}" fill="#6b7585" font-size="10" text-anchor="middle">${G.esc(c.ster)}</text>`;
-      y += 13;
+      svg += `<text x="${c.cx.toFixed(1)}" y="${(Y + 10).toFixed(1)}" fill="#6b7585" font-size="10" text-anchor="middle">${G.esc(c.ster)}</text>`;
+      Y += CLS.STER_H;
     }
-    svg += `<text class="name" x="${c.cx.toFixed(1)}" y="${y.toFixed(1)}" fill="#dfe7f0" font-size="13" font-weight="bold" text-anchor="middle"${italic}>${G.esc(c.name)}</text>`;
-    y += 8;
-    let secY = c.y + (c.ster ? 26 + 14 : 26);
-    const line = yy => `<line x1="${c.x.toFixed(1)}" y1="${yy.toFixed(1)}" x2="${(c.x + c.w).toFixed(1)}" y2="${yy.toFixed(1)}" stroke="#323943" stroke-width="1"/>`;
-    if (c.fields.length) {
-      secY += 4;
-      svg += line(secY - 10);
-      for (const f of c.fields) {
-        svg += `<text x="${(c.x + 10).toFixed(1)}" y="${secY.toFixed(1)}" fill="#c6d2e6" font-size="12">${G.esc((f.vis ? f.vis + " " : "") + f.text)}</text>`;
-        secY += 17;
+    svg += `<text class="name" x="${c.cx.toFixed(1)}" y="${(Y + CLS.FS).toFixed(1)}" fill="#dfe7f0" font-size="${CLS.FS}" font-weight="bold" text-anchor="middle"${italic}>${G.esc(c.name)}</text>`;
+    Y += CLS.LH_NAME + CLS.PAD_V;
+    const drawSec = rows => {
+      svg += line(Y);
+      Y += 1 + CLS.GAP_LINE;
+      for (const r of rows) {
+        svg += `<text x="${(c.x + 10).toFixed(1)}" y="${(Y + CLS.FB).toFixed(1)}" fill="#c6d2e6" font-size="${CLS.FB}">${G.esc((r.vis ? r.vis + " " : "") + r.text)}</text>`;
+        Y += CLS.LH_ROW;
       }
-      secY -= 3;
-    }
-    if (c.methods.length) {
-      secY += 9;
-      svg += line(secY - 13);
-      for (const m of c.methods) {
-        svg += `<text x="${(c.x + 10).toFixed(1)}" y="${secY.toFixed(1)}" fill="#c6d2e6" font-size="12">${G.esc(m.vis + " " + m.text)}</text>`;
-        secY += 17;
-      }
-    }
+      Y += CLS.GAP_LINE;
+    };
+    if (c.fields.length) drawSec(c.fields);
+    if (c.methods.length) drawSec(c.methods);
     svg += `</g>`;
   }
 

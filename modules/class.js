@@ -23,12 +23,23 @@ UML.register({
 
 // ── разбор ─────────────────────────────────────────────────────────────
 function parse(text) {
+  // Вход может содержать несколько склеенных блоков @startuml…@enduml
+  // (копипаста подряд). Разбираем ПОСЛЕДНИЙ — это и есть рабочий фрагмент.
   const classes = new Map();   // key -> cls
   const edges = [];
   const notes = [];
   let direction = "TB";
+  let title = null;
   let pending = [];
   let cur = null;              // класс, чьё тело сейчас читаем
+
+  const starts = [...text.matchAll(/@startuml/g)].map(m => m.index);
+  if (starts.length > 1) {
+    notes.push("вход содержит " + starts.length + " блоков @startuml — разобран последний");
+    text = text.slice(starts[starts.length - 1] + "@startuml".length);
+    const end = text.indexOf("@enduml");
+    if (end >= 0) text = text.slice(0, end);
+  }
 
   const key = s => s.trim().replace(/[«»"]/g, "").replace(/\s+/g, " ");
   const firstName = s => {
@@ -96,6 +107,8 @@ function parse(text) {
     if (/^@(start|end)uml/.test(line)) continue;
     if (/left to right direction/.test(line)) { direction = "LR"; continue; }
     if (/top to bottom direction/.test(line)) { direction = "TB"; continue; }
+    const tm = line.match(/^title\s+(.+)$/);
+    if (tm) { title = firstName(tm[1]); continue; }
 
     const rel = line.match(REL);
     if (rel && !/^(class|interface|enum|abstract)\b/.test(line)) {
@@ -135,7 +148,7 @@ function parse(text) {
   }
 
   if (!classes.size) return { error: "не найдено ни одного класса (class)" };
-  return { classes: [...classes.values()], edges, notes, direction };
+  return { classes: [...classes.values()], edges, notes, direction, title };
 }
 
 // ── раскладка ──────────────────────────────────────────────────────────
@@ -205,15 +218,16 @@ function layout(model) {
   // TB: строки идут по вертикали — W = самая широкая строка, H = сумма рядов.
   // LR: строки (слои) идут по горизонтали — W = сумма слоёв, H = самый высокий.
   const TB = model.direction === "TB";
+  const TITLE_H = model.title ? 34 : 0;   // строка заголовка над полем
   const W = TB
     ? Math.max(420, ...rowW) + M * 2
     : colW.reduce((s, w) => s + w, 0) + (L - 1) * GAPX * 2 + M * 2;
-  const H = TB
+  const H = (TB
     ? M + rowH.reduce((s, h) => s + h, 0) + (L - 1) * GAPY + M
-    : Math.max(320, ...colH) + M * 2;
+    : Math.max(320, ...colH) + M * 2) + TITLE_H;
 
   if (model.direction === "TB") {
-    let y = M;
+    let y = M + TITLE_H;
     for (let k = 0; k < L; k++) {
       const rowW = rows[k].reduce((s, c) => s + c.w, 0) + (rows[k].length - 1) * GAPX;
       let x = (W - rowW) / 2;
@@ -333,6 +347,7 @@ function draw(model) {
   if (model.direction === "TB") lay.W += trayUsedMax * LANE + 70;
   else lay.H += trayUsedMax * LANE + 70;
   const TB = model.direction === "TB";
+  const byId = new Map(model.classes.map(c => [c.id, c]));
 
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${lay.W}" height="${lay.H}" viewBox="0 0 ${lay.W} ${lay.H}" font-family="'Segoe UI',Arial,sans-serif">`;
   svg += `<defs>` +
@@ -348,6 +363,9 @@ function draw(model) {
     `g.edge:hover rect.lb{stroke:#8a93a5}` +
     `g.edge:hover text{fill:#ffd97a}</style>`;
   svg += `<rect x="0" y="0" width="${lay.W}" height="${lay.H}" fill="#14161a"/>`;
+  if (model.title) {
+    svg += `<text x="${(lay.W / 2).toFixed(1)}" y="26" fill="#dfe7f0" font-size="15" font-weight="bold" text-anchor="middle">${G.esc(model.title)}</text>`;
+  }
 
   // стрелки под классами
   for (const r of routed) {
@@ -362,11 +380,42 @@ function draw(model) {
     svg += `<g class="edge"${tip}>`;
     svg += `<path class="hot" d="${d}" fill="none" stroke="transparent" stroke-width="12"/>`;
     svg += `<path class="vis" d="${d}" fill="none" stroke="#9db3e8" stroke-width="1.5"${dashed ? ' stroke-dasharray="6 4"' : ""}${startMarker}${marker ? ` marker-end="url(#${marker})"` : ""}/>`;
-    if (e.label && r.mid) {
+    if (e.label) {
       const t = e.label;
       const w = G.tw(t, 12) + 10;
-      svg += `<rect class="lb" x="${(r.mid[0] - w / 2).toFixed(1)}" y="${(r.mid[1] - 9).toFixed(1)}" width="${w.toFixed(1)}" height="17" fill="#1b1e24" stroke="#3a3f47" stroke-width="0.6"/>`;
-      svg += `<text x="${r.mid[0].toFixed(1)}" y="${(r.mid[1] + 4).toFixed(1)}" fill="#e0b45c" font-size="12" text-anchor="middle">${G.esc(t)}</text>`;
+      // бокс метки не должен пересекаться ни с одним классом
+      const hit = (x0, y0) =>
+        model.classes.some(c => x0 < c.x + c.w && x0 + w > c.x &&
+                                y0 < c.y + c.h && y0 + 17 > c.y);
+      // Метка — СЛЕВА от первого вертикального сегмента пути (как в
+      // классическом UML); если места нет — справа; вертикали нет или
+      // всё занято — по середине с подложкой, зажатой в холст.
+      let seg = null;
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const a = r.pts[i], b = r.pts[i + 1];
+        if (Math.abs(b[0] - a[0]) < 0.5 && Math.abs(b[1] - a[1]) >= 20) {
+          seg = [a[0], (a[1] + b[1]) / 2];
+          break;
+        }
+      }
+      const ly = seg ? G.clamp(seg[1] + 4, 14, lay.H - 8) : 0;
+      if (seg && !hit(seg[0] - 10 - w, ly - 13)) {
+        svg += `<text x="${(seg[0] - 10).toFixed(1)}" y="${ly.toFixed(1)}" fill="#e0b45c" font-size="12" text-anchor="end">${G.esc(t)}</text>`;
+      } else if (seg && !hit(seg[0] + 10, ly - 13)) {
+        svg += `<text x="${(seg[0] + 10).toFixed(1)}" y="${ly.toFixed(1)}" fill="#e0b45c" font-size="12" text-anchor="start">${G.esc(t)}</text>`;
+      } else {
+        // всё занято — пробуем НАД верхним краем пары и ПОД нижним;
+        // если и там тесно — середина с подложкой, зажатая в холст
+        const A2 = byId.get(e.a), B2 = byId.get(e.b);
+        const topY = Math.min(A2.y, B2.y), botY = Math.max(A2.y + A2.h, B2.y + B2.h);
+        const lx = G.clamp(r.mid[0], w / 2 + 6, lay.W - w / 2 - 6);
+        let my = 0;
+        if (!hit(lx - w / 2, topY - 30)) my = topY - 14;
+        else if (!hit(lx - w / 2, botY + 12)) my = botY + 28;
+        else my = G.clamp(r.mid[1], 16, lay.H - 10);
+        svg += `<rect class="lb" x="${(lx - w / 2).toFixed(1)}" y="${(my - 9).toFixed(1)}" width="${w.toFixed(1)}" height="17" fill="#1b1e24" stroke="#3a3f47" stroke-width="0.6"/>`;
+        svg += `<text x="${lx.toFixed(1)}" y="${(my + 4).toFixed(1)}" fill="#e0b45c" font-size="12" text-anchor="middle">${G.esc(t)}</text>`;
+      }
     }
     svg += `</g>`;
   }

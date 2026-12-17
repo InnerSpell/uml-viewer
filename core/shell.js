@@ -38,7 +38,7 @@ UC6 --> UC5 : <<include>>
 @enduml`;
 
 const UML = {
-  VERSION: "5",   // версия ресурсов — анти-кэш после правок
+  VERSION: "6",   // версия ресурсов — анти-кэш после правок
   modules: [],
 
   register(mod) {
@@ -191,6 +191,10 @@ const UML = {
   },
 
   detect(text) {
+    // авто-определение по ПОСЛЕДНЕМУ блоку @startuml…@enduml: при склейке
+    // двух диаграмм копипастой вид определяет свежий (нижний) блок
+    const starts = [...text.matchAll(/@startuml/g)].map(m => m.index);
+    if (starts.length > 1) text = text.slice(starts[starts.length - 1] + "@startuml".length);
     let best = null, bestScore = 0;
     for (const m of this.modules) {
       let score = 0;

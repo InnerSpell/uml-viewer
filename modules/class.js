@@ -180,28 +180,18 @@ function layout(model) {
     return false;
   }
 
-  // Ранжировка: жёсткие связи (наследование/реализация/композиция/
-  // агрегация) задают слой строго (max по предкам + 1); мягкие
-  // (ассоциация/зависимость) — по БЛИЖАЙШЕМУ предку (min + 1): класс
-  // тянется к самому верхнему связующему, а не к самому глубокому —
-  // иначе короткие ассоциации «от верха» превращаются в петли через
-  // весь лоток.
-  const HARD = new Set(["inherit", "realize", "compose", "aggregate"]);
+  // Ранжировка СТРОГАЯ: слой = самый глубокий предок + 1 (как в PlantUML).
+  // Класс с предками в разных слоях уходит в самый нижний из них —
+  // длинные связи принимаются и прокладываются этажным маршрутом.
   const layerOf = new Map();
   const layer = id => {
     if (layerOf.has(id)) return layerOf.get(id);
     layerOf.set(id, 0);                       // страховка от циклов
     const ups = [...above.get(id)];
-    const hard = ups.filter(u => HARD.has(edgeKind(u, id)));
-    const soft = ups.filter(u => !HARD.has(edgeKind(u, id)));
-    let L = 0;
-    if (hard.length) L = Math.max(L, 1 + Math.max(...hard.map(layer)));
-    if (soft.length) L = Math.max(L, 1 + Math.min(...soft.map(layer)));
+    const L = ups.length ? 1 + Math.max(...ups.map(layer)) : 0;
     layerOf.set(id, L);
     return L;
   };
-  const kindOf = new Map(model.edges.map(e => [e.a + "" + e.b, e.kind]));
-  function edgeKind(a, b) { return kindOf.get(a + "" + b) || "associate"; }
   model.classes.forEach(c => layer(c.id));
 
   const L = Math.max(...layerOf.values()) + 1;
@@ -209,7 +199,10 @@ function layout(model) {
   for (const c of model.classes) rows[layerOf.get(c.id)].push(c);
 
   // размеры классов
-  const PADX = 10, H_NAME = 26, H_STER = 14, H_SEC = 17, GAPY = 64, GAPX = 44, M = 40;
+  // Зазоры широкие: приоритет — читаемость, не компактность. Между
+  // слоями (~96) помещается метка в один ряд, в ряду (~70) — соседние
+  // метки без слипания.
+  const PADX = 10, H_NAME = 26, H_STER = 14, H_SEC = 17, M = 40;
   for (const c of model.classes) {
     const ster = c.kind !== "class" ? c.kind === "abstract" ? "«abstract»" : "«" + c.kind + "»" : "";
     c.ster = ster;
@@ -267,6 +260,8 @@ function layout(model) {
 // Рёбра между несоседними слоями — через боковой лоток вне поля.
 const LANE = 22;
 const CORNER = 9;
+const GAPY = 96;    // зазор между слоями: в коридор влезает метка
+const GAPX = 70;    // зазор в ряду: соседние метки не слипаются
 
 function route(model, lay) {
   const byId = new Map(model.classes.map(c => [c.id, c]));
@@ -366,37 +361,67 @@ function route(model, lay) {
       p0 = sidePoint(A, "right", degR.get(A.id) || 1, usedR); p3 = sidePoint(B, "left", degL.get(B.id) || 1, usedL);
     }
 
-    // соседние слои: грань ближе, чем зазор коридора
+    // Свободна ли вертикальная полоса [x±8] между y1..y2 от классов
+    // (кроме самих участников ребра)? Для этажного маршрута.
+    const vfree = (x, y1, y2) => !model.classes.some(c => c !== A && c !== B &&
+      x - 8 < c.x + c.w && x + 8 > c.x && y2 > c.y && y1 < c.y + c.h);
+    const hfree = (y, x1, x2) => !model.classes.some(c => c !== A && c !== B &&
+      y - 8 < c.y + c.h && y + 8 > c.y && x2 > c.x && x1 < c.x + c.w);
+
+    // соседние слои (зазор = один коридор) — прямой маршрут через
+    // середину коридора; иначе — ЭТАЖНЫЙ маршрут внутри поля:
+    // вниз от источника -> по этажу коридора -> вниз в цель (как в
+    // эталоне: все углы 90°, никаких обходов «за краем поля»).
     const close = TB
-      ? Math.abs((inherit ? B.y : A.y + A.h) - (inherit ? A.y + A.h : B.y)) <= 90
-      : Math.abs((inherit ? B.x : A.x + A.w) - (inherit ? A.x + A.w : B.x)) <= 140;
+      ? B.y - (A.y + A.h) <= GAPY + 1
+      : B.x - (A.x + A.w) <= GAPX * 2 + 1;
 
     if (close) {
-      // прямой маршрут: выход -> коридор -> вход
-      if (TB) {
-        const yMid = (p0[1] + p3[1]) / 2;
-        pts = [[p0[0], p0[1]], [p0[0], yMid], [p3[0], yMid], [p3[0], p3[1]]];
-      } else {
-        const xMid = (p0[0] + p3[0]) / 2;
-        pts = [[p0[0], p0[1]], [xMid, p0[1]], [xMid, p3[1]], [p3[0], p3[1]]];
+      const yMid = (p0[1] + p3[1]) / 2;
+      const xMid = (p0[0] + p3[0]) / 2;
+      pts = TB
+        ? [[p0[0], p0[1]], [p0[0], yMid], [p3[0], yMid], [p3[0], p3[1]]]
+        : [[p0[0], p0[1]], [xMid, p0[1]], [xMid, p3[1]], [p3[0], p3[1]]];
+      mid = [xMid, yMid];
+    } else if (TB) {
+      // наследование идёт вверх: от потомка к родителю
+      const yExit = inherit ? B.y - 26 : A.y + A.h + 26;
+      const yEnter = inherit ? A.y + A.h + 26 : B.y - 26;
+      const lo = Math.min(yExit, yEnter), hi = Math.max(yExit, yEnter);
+      let xv = vfree(p0[0], lo, hi) ? p0[0]
+             : vfree(p3[0], lo, hi) ? p3[0] : null;
+      if (xv === null) {
+        const x0 = Math.min(p0[0], p3[0]), x1 = Math.max(p0[0], p3[0]);
+        for (let k = 1; k <= 8 && xv === null; k++) {
+          for (const cx of [x0 - k * LANE, x1 + k * LANE]) {
+            if (cx > 24 && cx < lay.W - 24 && vfree(cx, lo, hi)) { xv = cx; break; }
+          }
+        }
+        if (xv === null) xv = Math.max(p0[0], p3[0]) + 60; // крайний шанс: прямо
       }
-      mid = TB ? [(p0[0] + p3[0]) / 2, (p0[1] + p3[1]) / 2] : [(p0[0] + p3[0]) / 2, (p0[1] + p3[1]) / 2];
+      pts = [p0, [p0[0], yExit], [xv, yExit], [xv, yEnter], [p3[0], yEnter], p3];
+      mid = [xv, (yExit + yEnter) / 2];
     } else {
-      // дальние/поперёк — боковой лоток
-      const k = Math.min(coordLayer(A), coordLayer(B));
-      const n = traySlot(k);
-      if (TB) {
-        const xt = trayX + n * LANE;
-        pts = [p0, [p0[0], p0[1] + 20], [xt, p0[1] + 20], [xt, p3[1] - 20], [p3[0], p3[1] - 20], p3];
-      } else {
-        const yt = trayY + n * LANE;
-        pts = [p0, [p0[0] + 20, p0[1]], [p0[0] + 20, yt], [p3[0] - 20, yt], [p3[0] - 20, p3[1]], p3];
+      const xExit = inherit ? B.x - 26 : A.x + A.w + 26;
+      const xEnter = inherit ? A.x + A.w + 26 : B.x - 26;
+      const lx1 = Math.min(xExit, xEnter), lx2 = Math.max(xExit, xEnter);
+      let yh = hfree(p0[1], lx1, lx2) ? p0[1]
+             : hfree(p3[1], lx1, lx2) ? p3[1] : null;
+      if (yh === null) {
+        const y0 = Math.min(p0[1], p3[1]), y1 = Math.max(p0[1], p3[1]);
+        for (let k = 1; k <= 8 && yh === null; k++) {
+          for (const cy of [y0 - k * LANE, y1 + k * LANE]) {
+            if (cy > 24 + (model.title ? 34 : 0) && cy < lay.H - 24 && hfree(cy, lx1, lx2)) { yh = cy; break; }
+          }
+        }
+        if (yh === null) yh = Math.max(p0[1], p3[1]) + 60;
       }
-      mid = pts[3];
+      pts = [p0, [xExit, p0[1]], [xExit, yh], [xEnter, yh], [xEnter, p3[1]], p3];
+      mid = [(xExit + xEnter) / 2, yh];
     }
     routed.push({ e, pts, mid, start: p0, end: p3, owner: owner ? p0 : null });
   }
-  return { routed, trayUsedMax: Math.max(0, ...trayUsed.values()) };
+  return { routed, trayUsedMax: 0 };
 }
 
 // ── отрисовка ──────────────────────────────────────────────────────────
@@ -428,13 +453,15 @@ function draw(model) {
   }
 
   // ── размещение меток (до отрисовки) ──
-  // Метка не должна пересекаться ни с классами, ни с чужими путями,
-  // ни с уже принятыми метками. Кандидаты по приоритету: слева/справа
-  // от самого длинного вертикального сегмента (со сдвигом по высоте),
-  // затем над/под парой классов с подложкой, затем середина.
+  // Паттерн эталона: метка сбоку от самого длинного сегмента пути
+  // (TB — слева/справа от вертикали, LR — сверху/снизу от горизонтали),
+  // БЕЗ подложек. Кандидаты не должны пересекаться ни с классами, ни с
+  // чужими путями, ни с уже принятыми метками; запасной вариант —
+  // над/под парой классов, тоже без подложки.
   const placed = [];
-  const rectHit = (x0, y0, w2, rects) =>
-    rects.some(R => x0 < R[1] && x0 + w2 > R[0] && y0 < R[3] && y0 + 17 > R[2]);
+  const TBm = model.direction === "TB";
+  const rectHit = (x0, y0, w2, h2, rects) =>
+    rects.some(R => x0 < R[1] && x0 + w2 > R[0] && y0 < R[3] && y0 + h2 > R[2]);
   const clsRects = model.classes.map(c => [c.x, c.x + c.w, c.y, c.y + c.h]);
   const pathRects = [];
   for (const r2 of routed)
@@ -452,10 +479,18 @@ function draw(model) {
     let seg = null, segLen = 0;
     for (let i = 0; i < r.pts.length - 1; i++) {
       const a = r.pts[i], b = r.pts[i + 1];
-      const len = Math.abs(b[1] - a[1]);
-      if (Math.abs(b[0] - a[0]) < 0.5 && len > segLen) {
-        seg = [a[0], (a[1] + b[1]) / 2];
-        segLen = len;
+      if (TBm) {
+        const len = Math.abs(b[1] - a[1]);
+        if (Math.abs(b[0] - a[0]) < 0.5 && len > segLen) {
+          seg = [a[0], (a[1] + b[1]) / 2, "v"];
+          segLen = len;
+        }
+      } else {
+        const len = Math.abs(b[0] - a[0]);
+        if (Math.abs(b[1] - a[1]) < 0.5 && len > segLen) {
+          seg = [(a[0] + b[0]) / 2, a[1], "h"];
+          segLen = len;
+        }
       }
     }
     const A2 = byId.get(e.a), B2 = byId.get(e.b);
@@ -463,27 +498,33 @@ function draw(model) {
     const mx = G.clamp(r.mid[0], w / 2 + 6, lay.W - w / 2 - 6);
     const cand = [];
     if (seg) {
-      for (const dy of [0, 20, -20, 40, -40]) {
-        const cy = G.clamp(seg[1] + 4 + dy, 16, lay.H - 10);
-        cand.push({ x: seg[0] - 10 - w, y: cy - 13, anchor: "end", tx: seg[0] - 10, ty: cy });
-        cand.push({ x: seg[0] + 10, y: cy - 13, anchor: "start", tx: seg[0] + 10, ty: cy });
+      for (const d of [0, 22, -22, 44, -44]) {
+        if (seg[2] === "v") {
+          const cy = G.clamp(seg[1] + 4 + d, 16, lay.H - 10);
+          cand.push({ x: seg[0] - 10 - w, y: cy - 13, w, h: 17, anchor: "end", tx: seg[0] - 10, ty: cy });
+          cand.push({ x: seg[0] + 10, y: cy - 13, w, h: 17, anchor: "start", tx: seg[0] + 10, ty: cy });
+        } else {
+          const cx = G.clamp(seg[0], w / 2 + 6, lay.W - w / 2 - 6);
+          cand.push({ x: cx - w / 2, y: seg[1] - 28 + d, w, h: 17, anchor: "middle", tx: cx, ty: seg[1] - 12 + d });
+          cand.push({ x: cx - w / 2, y: seg[1] + 12 + d, w, h: 17, anchor: "middle", tx: cx, ty: seg[1] + 28 + d });
+        }
       }
     }
-    cand.push({ x: mx - w / 2, y: topY - 30, anchor: "middle", tx: mx, ty: topY - 14, mid: true });
-    cand.push({ x: mx - w / 2, y: botY + 12, anchor: "middle", tx: mx, ty: botY + 28, mid: true });
-    cand.push({ x: mx - w / 2, y: G.clamp(r.mid[1], 16, lay.H - 10) - 13, anchor: "middle", tx: mx, ty: G.clamp(r.mid[1], 16, lay.H - 10), mid: true });
+    cand.push({ x: mx - w / 2, y: topY - 30, w, h: 17, anchor: "middle", tx: mx, ty: topY - 14 });
+    cand.push({ x: mx - w / 2, y: botY + 12, w, h: 17, anchor: "middle", tx: mx, ty: botY + 28 });
+    cand.push({ x: mx - w / 2, y: G.clamp(r.mid[1], 16, lay.H - 10) - 13, w, h: 17, anchor: "middle", tx: mx, ty: G.clamp(r.mid[1], 16, lay.H - 10) });
     let done = null;
     for (const c of cand) {
       if (c.x < 2 || c.x + w > lay.W - 2) continue;
-      if (rectHit(c.x, c.y, w, clsRects)) continue;
-      if (rectHit(c.x, c.y, w, pathRects)) continue;
-      if (rectHit(c.x, c.y, w, placed)) continue;
+      if (rectHit(c.x, c.y, c.w, c.h, clsRects)) continue;
+      if (rectHit(c.x, c.y, c.w, c.h, pathRects)) continue;
+      if (rectHit(c.x, c.y, c.w, c.h, placed)) continue;
       done = c;
       break;
     }
     if (done) {
-      placed.push([done.x, done.x + w, done.y, done.y + 17]);
-      r.lbl = { ...done, t, w };
+      placed.push([done.x, done.x + done.w, done.y, done.y + done.h]);
+      r.lbl = { ...done, t };
     }
   }
 
@@ -502,9 +543,6 @@ function draw(model) {
     svg += `<path class="vis" d="${d}" fill="none" stroke="#9db3e8" stroke-width="1.5"${dashed ? ' stroke-dasharray="6 4"' : ""}${startMarker}${marker ? ` marker-end="url(#${marker})"` : ""}/>`;
     if (r.lbl) {
       const L = r.lbl;
-      if (L.mid) {
-        svg += `<rect class="lb" x="${L.x.toFixed(1)}" y="${L.y.toFixed(1)}" width="${L.w.toFixed(1)}" height="17" fill="#1b1e24" stroke="#3a3f47" stroke-width="0.6"/>`;
-      }
       svg += `<text x="${L.tx.toFixed(1)}" y="${(L.ty + 4).toFixed(1)}" fill="#e0b45c" font-size="12" text-anchor="${L.anchor}">${G.esc(L.t)}</text>`;
     }
     svg += `</g>`;
